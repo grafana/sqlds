@@ -182,6 +182,35 @@ func TestCredentialConnector(t *testing.T) {
 	}
 }
 
+func TestCredentialConnectorLogsInWithTheCredentialOfTheRequest(t *testing.T) {
+	s := &fakeServer{}
+	var cred Credential
+	db := sql.OpenDB(cred.Connector(fakeDriver{}, s.connect(true)))
+	defer func() { _ = db.Close() }()
+	db.SetMaxIdleConns(0)
+
+	cred.Store("phone-1")
+	cred.Store("laptop-expired")
+	for _, tt := range []struct {
+		name string
+		ctx  context.Context
+		want string
+	}{
+		{"request with a credential", WithCredential(context.Background(), "phone-1"), "phone-1"},
+		{"open with no request credential", context.Background(), "laptop-expired"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			var got string
+			if err := db.QueryRowContext(tt.ctx, "SELECT credential").Scan(&got); err != nil {
+				t.Fatal(err)
+			}
+			if got != tt.want {
+				t.Errorf("connection logged in with %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestCredentialConnectorClosesConnectionAtExpiry(t *testing.T) {
 	for _, tt := range []struct {
 		name     string

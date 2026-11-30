@@ -45,6 +45,14 @@ func (c *Credential) Latest() string {
 	return c.latest
 }
 
+type credentialKey struct{}
+
+// WithCredential returns ctx with v, the credential of the request that ctx belongs to. A connection
+// that opens for that request logs in with v.
+func WithCredential(ctx context.Context, v string) context.Context {
+	return context.WithValue(ctx, credentialKey{}, v)
+}
+
 func (c *Credential) current(v string) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -52,8 +60,9 @@ func (c *Credential) current(v string) bool {
 	return ok && time.Since(t) <= DefaultIdleTTL
 }
 
-// Connector returns a connector for drv that logs each connection in with connect and Latest. A
-// connection closes before reuse once no Store has seen its credential for DefaultIdleTTL, or it expires.
+// Connector returns a connector for drv that logs each connection in with connect and the credential
+// of WithCredential, else Latest. A connection closes before reuse once no Store has seen its
+// credential for DefaultIdleTTL, or it expires.
 func (c *Credential) Connector(drv driver.Driver, connect func(ctx context.Context, credential string) (driver.Conn, error)) driver.Connector {
 	return credentialConnector{cred: c, drv: drv, connect: connect}
 }
@@ -65,7 +74,10 @@ type credentialConnector struct {
 }
 
 func (c credentialConnector) Connect(ctx context.Context) (driver.Conn, error) {
-	credential := c.cred.Latest()
+	credential, _ := ctx.Value(credentialKey{}).(string)
+	if credential == "" {
+		credential = c.cred.Latest()
+	}
 	conn, err := c.connect(ctx, credential)
 	if err != nil {
 		return nil, err
