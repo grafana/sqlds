@@ -3,7 +3,9 @@ package pool
 import (
 	"context"
 	"errors"
+	"runtime"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -17,6 +19,7 @@ type fakeConn struct {
 type fakeOpener struct {
 	mu      sync.Mutex
 	opens   map[string]int
+	all     []*fakeConn
 	closed  map[*fakeConn]int
 	openErr error
 	block   chan struct{}
@@ -40,7 +43,9 @@ func (f *fakeOpener) open(ctx context.Context, key string) (*fakeConn, error) {
 		return nil, f.openErr
 	}
 	f.opens[key]++
-	return &fakeConn{key: key, n: f.opens[key]}, nil
+	c := &fakeConn{key: key, n: f.opens[key]}
+	f.all = append(f.all, c)
+	return c, nil
 }
 
 func (f *fakeOpener) close(c *fakeConn) error {
@@ -150,6 +155,156 @@ func TestWithReturnsWhenContextEndsDuringOpen(t *testing.T) {
 		if err := <-opened; err != nil {
 			t.Errorf("opening With() = %v, want nil", err)
 		}
+	})
+}
+
+func TestWaiterGetsThePoolWhenTheOpeningRequestIsCancelled(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := newFakeOpener()
+		f.block = make(chan struct{})
+		m := newTestManager(t, f, Options{})
+
+		ctx, cancel := context.WithCancel(context.Background())
+		opened := make(chan error, 1)
+		go func() {
+			opened <- m.With(ctx, "alice", func(*fakeConn) error { return nil })
+		}()
+		synctest.Wait()
+		waited := make(chan error, 1)
+		go func() {
+			waited <- m.With(context.Background(), "alice", func(*fakeConn) error { return nil })
+		}()
+		synctest.Wait()
+
+		cancel()
+		if err := <-opened; !errors.Is(err, context.Canceled) {
+			t.Errorf("opening With() = %v, want %v", err, context.Canceled)
+		}
+		close(f.block)
+		if err := <-waited; err != nil {
+			t.Errorf("waiting With() = %v, want nil", err)
+		}
+		if got := f.openCount("alice"); got != 1 {
+			t.Errorf("opens = %d, want 1", got)
+		}
+	})
+}
+
+func TestOpenEndsAtTheDeadlineOfTheOpeningRequest(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := newFakeOpener()
+		f.block = make(chan struct{})
+		m := newTestManager(t, f, Options{})
+
+		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+		defer cancel()
+		opened := make(chan error, 1)
+		go func() {
+			opened <- m.With(ctx, "alice", func(*fakeConn) error { return nil })
+		}()
+		synctest.Wait()
+		waited := make(chan error, 1)
+		go func() {
+			waited <- m.With(context.Background(), "alice", func(*fakeConn) error { return nil })
+		}()
+
+		for name, ch := range map[string]chan error{"opening": opened, "waiting": waited} {
+			if err := <-ch; !errors.Is(err, context.DeadlineExceeded) {
+				t.Errorf("%s With() = %v, want %v", name, err, context.DeadlineExceeded)
+			}
+		}
+		close(f.block)
+		if got := lease(t, m, "alice"); got.n != 1 {
+			t.Errorf("pool after the timed-out open is open #%d, want #1", got.n)
+		}
+	})
+}
+
+func TestOpenThatDoesNotReturnFreesTheKey(t *testing.T) {
+	tests := []struct {
+		name  string
+		abort func()
+		want  error
+	}{
+		{name: "panic", abort: func() { panic("driver bug") }, want: errOpenPanicked},
+		{name: "runtime.Goexit", abort: runtime.Goexit, want: errOpenExited},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFakeOpener()
+			m := newTestManager(t, f, Options{})
+			var aborted atomic.Bool
+			open := m.open
+			m.open = func(ctx context.Context, key string) (*fakeConn, error) {
+				if aborted.CompareAndSwap(false, true) {
+					tc.abort()
+				}
+				return open(ctx, key)
+			}
+
+			err := m.With(context.Background(), "alice", func(*fakeConn) error { return nil })
+			if !errors.Is(err, tc.want) {
+				t.Fatalf("With() = %v, want an error that wraps %v", err, tc.want)
+			}
+			if got := lease(t, m, "alice"); got.n != 1 {
+				t.Errorf("pool after the failed open is open #%d, want #1", got.n)
+			}
+		})
+	}
+}
+
+func TestConcurrentUseClosesEachPoolOnce(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := newFakeOpener()
+		errGone := errors.New("session gone")
+		m := New(f.open, f.close, Options{
+			IdleTTL:   time.Second,
+			Reconnect: func(err error) bool { return errors.Is(err, errGone) },
+		})
+
+		var closedUses atomic.Int64
+		keys := []string{"", "alice", "bob"}
+		var wg sync.WaitGroup
+		for i := range 32 {
+			wg.Go(func() {
+				for j := range 40 {
+					_ = m.With(context.Background(), keys[(i+j)%len(keys)], func(c *fakeConn) error {
+						if f.closeCount(c) != 0 {
+							closedUses.Add(1)
+						}
+						time.Sleep(time.Duration(j%3) * 700 * time.Millisecond)
+						if j%7 == 0 {
+							return errGone
+						}
+						return nil
+					})
+				}
+			})
+		}
+		wg.Go(func() {
+			time.Sleep(10 * time.Second)
+			_ = m.Close()
+		})
+		wg.Wait()
+		synctest.Wait()
+
+		if n := closedUses.Load(); n != 0 {
+			t.Errorf("fn ran on a closed pool %d times", n)
+		}
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		for _, c := range f.all {
+			if got := f.closed[c]; got != 1 {
+				t.Errorf("pool %q #%d closed %d times, want 1", c.key, c.n, got)
+			}
+		}
+	})
+}
+
+func TestNewStartsNoGoroutine(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := newFakeOpener()
+		_ = New(f.open, f.close, Options{})
 	})
 }
 
