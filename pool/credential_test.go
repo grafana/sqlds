@@ -184,7 +184,7 @@ func TestCredentialConnector(t *testing.T) {
 
 func TestCredentialConnectorLogsInWithTheCredentialOfTheRequest(t *testing.T) {
 	s := &fakeServer{}
-	var cred Credential
+	var cred, other Credential
 	db := sql.OpenDB(cred.Connector(fakeDriver{}, s.connect(true)))
 	defer func() { _ = db.Close() }()
 	db.SetMaxIdleConns(0)
@@ -196,7 +196,8 @@ func TestCredentialConnectorLogsInWithTheCredentialOfTheRequest(t *testing.T) {
 		ctx  context.Context
 		want string
 	}{
-		{"request with a credential", WithCredential(context.Background(), "phone-1"), "phone-1"},
+		{"request with a credential", cred.With(context.Background(), "phone-1"), "phone-1"},
+		{"credential set for another pool", other.With(context.Background(), "phone-1"), "laptop-expired"},
 		{"open with no request credential", context.Background(), "laptop-expired"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
