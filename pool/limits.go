@@ -2,6 +2,7 @@ package pool
 
 import (
 	"context"
+	"database/sql"
 	"time"
 
 	"github.com/grafana/grafana-plugin-sdk-go/config"
@@ -14,15 +15,19 @@ type SQLLimits struct {
 	ConnMaxLifetime time.Duration
 }
 
+// ApplySQLLimits bounds db with limits. A zero field takes the Grafana default from ctx, and keeps
+// the database/sql default when ctx has none.
+func ApplySQLLimits(ctx context.Context, db *sql.DB, limits SQLLimits) {
+	applySQLLimits(ctx, db, limits)
+}
+
 type limitSetter interface {
 	SetMaxOpenConns(n int)
 	SetMaxIdleConns(n int)
 	SetConnMaxLifetime(d time.Duration)
 }
 
-// ApplySQLLimits bounds db, a *sql.DB, with limits. A zero field takes the Grafana default from ctx,
-// and keeps the database/sql default when ctx has none.
-func ApplySQLLimits(ctx context.Context, db limitSetter, limits SQLLimits) {
+func applySQLLimits(ctx context.Context, db limitSetter, limits SQLLimits) {
 	defaults, err := config.GrafanaConfigFromContext(ctx).SQL()
 	haveDefaults := err == nil
 	if n, ok := pick(limits.MaxOpenConns, defaults.DefaultMaxOpenConns, haveDefaults); ok {

@@ -42,7 +42,7 @@ func TestApplySQLLimits(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			var got recordedLimits
-			ApplySQLLimits(tt.ctx, &got, tt.limits)
+			applySQLLimits(tt.ctx, &got, tt.limits)
 			if !equalPtr(got.open, tt.want.open) || !equalPtr(got.idle, tt.want.idle) || !equalPtr(got.lifetime, tt.want.lifetime) {
 				t.Errorf("limits = %s, want %s", got, tt.want)
 			}
