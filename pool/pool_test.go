@@ -269,10 +269,10 @@ func TestConcurrentUseClosesEachPoolOnce(t *testing.T) {
 			wg.Go(func() {
 				for j := range 40 {
 					_ = m.With(context.Background(), keys[(i+j)%len(keys)], func(c *fakeConn) error {
+						time.Sleep(time.Duration(j%3) * 700 * time.Millisecond)
 						if f.closeCount(c) != 0 {
 							closedUses.Add(1)
 						}
-						time.Sleep(time.Duration(j%3) * 700 * time.Millisecond)
 						if j%7 == 0 {
 							return errGone
 						}
