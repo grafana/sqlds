@@ -3,7 +3,6 @@ module github.com/grafana/sqlds/v5
 go 1.27.4
 
 require (
-	github.com/go-sql-driver/mysql v1.11.0
 	github.com/google/go-cmp v0.7.0
 	github.com/grafana/dataplane/sdata v0.0.10
 	github.com/grafana/grafana-plugin-sdk-go v0.303.1
@@ -14,7 +13,6 @@ require (
 )
 
 require (
-	filippo.io/edwards25519 v1.2.0 // indirect
 	github.com/apache/arrow-go/v18 v18.9.0 // indirect
 	github.com/beorn7/perks v1.0.1 // indirect
 	github.com/cenkalti/backoff/v5 v5.0.3 // indirect
