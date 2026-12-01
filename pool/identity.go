@@ -11,8 +11,8 @@ import (
 	"github.com/grafana/grafana-plugin-sdk-go/backend"
 )
 
-// Identity returns the user part of a pool key for a request, or "" with no forwarded credential. A
-// credential with no user claim gives an identity made from the credential, so users never share a pool.
+// Identity returns the user part of a pool key for a QueryData or CheckHealth request, or "" with no
+// forwarded credential. A credential with no user claim keys on the credential, so users never share a pool.
 func Identity(user *backend.User, headers http.Header) string {
 	token := headers.Get(backend.OAuthIdentityTokenHeaderName)
 	idToken := headers.Get(backend.OAuthIdentityIDTokenHeaderName)
@@ -38,8 +38,8 @@ type idClaims struct {
 	AuthenticatedBy string `json:"authenticatedBy"`
 }
 
-// grafanaIDClaims skips the signature check because Grafana sets the
-// X-Grafana-Id header itself, so a client cannot supply it.
+// grafanaIDClaims skips the signature check because Grafana builds the headers of a QueryData or
+// CheckHealth request itself, so a client cannot supply X-Grafana-Id there.
 func grafanaIDClaims(token string) (idClaims, bool) {
 	var c idClaims
 	if !jwtPayload(token, &c) || c.Subject == "" {
