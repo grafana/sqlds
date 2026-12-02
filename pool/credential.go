@@ -13,8 +13,8 @@ const opaqueLifetime = time.Hour
 
 var errTransactionOptions = errors.New("pool: the driver does not support transaction options")
 
-// Credential holds the credentials that the requests of a pool forward, one for each Grafana
-// sign-in. Its zero value is ready to use and safe for concurrent use.
+// Credential holds the forwarded credentials of one user. database/sql gives any idle connection to
+// any request, so key the pool on Identity. Its zero value is ready and safe for concurrent use.
 type Credential struct {
 	mu     sync.Mutex
 	latest string
@@ -47,9 +47,10 @@ func (c *Credential) Latest() string {
 
 type credentialKey struct{ cred *Credential }
 
-// With returns ctx with v, the credential of the request that ctx belongs to. A connection of c that
-// opens for that request logs in with v, and a connection of another Credential ignores it.
+// With stores v and returns ctx with it. A connection that opens for the request of ctx logs in with
+// v, but the request can also get an idle connection, or one that database/sql opened with Latest.
 func (c *Credential) With(ctx context.Context, v string) context.Context {
+	c.Store(v)
 	return context.WithValue(ctx, credentialKey{c}, v)
 }
 
@@ -100,8 +101,8 @@ func (c credentialConnector) Driver() driver.Driver {
 	return c.drv
 }
 
-// credentialConn passes each optional driver interface through to Conn. When
-// Conn does not implement one, it does what database/sql does without it.
+// credentialConn passes each optional driver interface through to Conn. For a driver without the
+// context variants, Exec and Query go through Prepare, and Begin and Prepare ignore ctx.
 type credentialConn struct {
 	driver.Conn
 	credential string

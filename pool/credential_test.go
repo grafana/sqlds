@@ -183,32 +183,52 @@ func TestCredentialConnector(t *testing.T) {
 }
 
 func TestCredentialConnectorLogsInWithTheCredentialOfTheRequest(t *testing.T) {
-	s := &fakeServer{}
-	var cred, other Credential
-	db := sql.OpenDB(cred.Connector(fakeDriver{}, s.connect(true)))
-	defer func() { _ = db.Close() }()
-	db.SetMaxIdleConns(0)
-
-	cred.Store("phone-1")
-	cred.Store("laptop-expired")
 	for _, tt := range []struct {
 		name string
-		ctx  context.Context
+		ctx  func(cred, other *Credential) context.Context
 		want string
 	}{
-		{"request with a credential", cred.With(context.Background(), "phone-1"), "phone-1"},
-		{"credential set for another pool", other.With(context.Background(), "phone-1"), "laptop-expired"},
-		{"open with no request credential", context.Background(), "laptop-expired"},
+		{"request with a credential", func(cred, _ *Credential) context.Context {
+			return cred.With(context.Background(), "phone-1")
+		}, "phone-1"},
+		{"credential set for another pool", func(_, other *Credential) context.Context {
+			return other.With(context.Background(), "phone-1")
+		}, "laptop-1"},
+		{"open with no request credential", func(_, _ *Credential) context.Context {
+			return context.Background()
+		}, "laptop-1"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
+			var cred, other Credential
+			db := sql.OpenDB(cred.Connector(fakeDriver{}, (&fakeServer{}).connect(true)))
+			t.Cleanup(func() { _ = db.Close() })
+			cred.Store("laptop-1")
+
 			var got string
-			if err := db.QueryRowContext(tt.ctx, "SELECT credential").Scan(&got); err != nil {
+			if err := db.QueryRowContext(tt.ctx(&cred, &other), "SELECT credential").Scan(&got); err != nil {
 				t.Fatal(err)
 			}
 			if got != tt.want {
 				t.Errorf("connection logged in with %q, want %q", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestCredentialConnectorReusesTheConnectionOfWith(t *testing.T) {
+	s := &fakeServer{}
+	var cred Credential
+	db := sql.OpenDB(cred.Connector(fakeDriver{}, s.connect(true)))
+	t.Cleanup(func() { _ = db.Close() })
+
+	for range 2 {
+		var got string
+		if err := db.QueryRowContext(cred.With(context.Background(), "phone-1"), "SELECT credential").Scan(&got); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if opened, _ := s.seen(); len(opened) != 1 {
+		t.Errorf("opened %v, want one connection for both queries", opened)
 	}
 }
 
