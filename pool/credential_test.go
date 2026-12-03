@@ -191,6 +191,9 @@ func TestCredentialConnectorLogsInWithTheCredentialOfTheRequest(t *testing.T) {
 		{"request with a credential", func(cred, _ *Credential) context.Context {
 			return cred.With(context.Background(), "phone-1")
 		}, "phone-1"},
+		{"request with an empty credential", func(cred, _ *Credential) context.Context {
+			return cred.With(context.Background(), "")
+		}, "laptop-1"},
 		{"credential set for another pool", func(_, other *Credential) context.Context {
 			return other.With(context.Background(), "phone-1")
 		}, "laptop-1"},

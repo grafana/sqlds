@@ -21,8 +21,12 @@ type Credential struct {
 	stored map[string]time.Time
 }
 
-// Store records v as the credential of the request that is about to use the pool.
+// Store records v as the credential of the request that is about to use the pool. Connect reads an
+// empty credential as none, so Store ignores an empty v.
 func (c *Credential) Store(v string) {
+	if v == "" {
+		return
+	}
 	now := time.Now()
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -38,7 +42,7 @@ func (c *Credential) Store(v string) {
 	c.latest = v
 }
 
-// Latest returns the credential of the latest Store, or "" before the first.
+// Latest returns the latest credential that Store recorded, or "" before the first.
 func (c *Credential) Latest() string {
 	c.mu.Lock()
 	defer c.mu.Unlock()
