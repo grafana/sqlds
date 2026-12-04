@@ -29,3 +29,13 @@ func ErrorSource(err error) backend.ErrorSource {
 	}
 	return backend.ErrorSourcePlugin
 }
+
+// withSource keeps the source that the driver attached to err. Without one, a timeout or a
+// cancellation is downstream and any other error gets fallback.
+func withSource(err error, fallback backend.ErrorSource) backend.ErrorWithSource {
+	source := backend.ErrorSourceFromError(err)
+	if source == "" {
+		source = fallback
+	}
+	return backend.NewErrorWithSource(err, source)
+}
