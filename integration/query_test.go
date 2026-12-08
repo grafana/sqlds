@@ -1,4 +1,4 @@
-package sqlds
+package integration
 
 import (
 	"context"
@@ -11,6 +11,7 @@ import (
 
 	"github.com/grafana/grafana-plugin-sdk-go/backend"
 	"github.com/grafana/grafana-plugin-sdk-go/data/sqlutil"
+	"github.com/grafana/sqlds/v5"
 
 	_ "github.com/go-sql-driver/mysql"
 )
@@ -71,7 +72,7 @@ func TestQuery_MySQL(t *testing.T) {
 		ctx, cancel := context.WithTimeout(ctx, time.Second)
 		defer cancel()
 
-		q := &Query{
+		q := &sqlds.Query{
 			RawSQL: "SELECT SLEEP(5)",
 		}
 
@@ -79,7 +80,7 @@ func TestQuery_MySQL(t *testing.T) {
 			Name: "foo",
 		}
 
-		sqlQuery := NewQuery(db, settings, []sqlutil.Converter{}, nil, defaultRowLimit)
+		sqlQuery := sqlds.NewQuery(db, settings, []sqlutil.Converter{}, nil, -1)
 		_, err := sqlQuery.Run(ctx, q, nil)
 		if err == nil {
 			t.Fatal("expected an error but received none")
