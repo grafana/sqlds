@@ -132,8 +132,7 @@ func (q *DBQuery) Run(ctx context.Context, query *Query, queryErrorMutator Query
 			return sqlutil.ErrorFrameFromQuery(query), errWithSource
 		}
 
-		// If we get to this point, assume the error is from the plugin
-		errWithSource = backend.NewErrorWithSource(queryErr, backend.DefaultErrorSource)
+		errWithSource = withSource(queryErr, backend.DefaultErrorSource)
 
 		return sqlutil.ErrorFrameFromQuery(query), errWithSource
 	}
@@ -142,7 +141,7 @@ func (q *DBQuery) Run(ctx context.Context, query *Query, queryErrorMutator Query
 	// Check for an error response
 	if err := rows.Err(); err != nil {
 		queryErr := fmt.Errorf("%w: %w", ErrorQuery, err)
-		errWithSource := backend.NewErrorWithSource(queryErr, backend.DefaultErrorSource)
+		errWithSource := withSource(queryErr, backend.DefaultErrorSource)
 		if errors.Is(err, sql.ErrNoRows) {
 			// Should we even response with an error here?
 			// The panel will simply show "no data"
