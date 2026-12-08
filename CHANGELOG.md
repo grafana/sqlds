@@ -4,6 +4,18 @@ All notable changes to this project are documented in this file.
 
 For releases after 5.4.0, [release-please](https://github.com/googleapis/release-please) generates each entry from the Conventional Commits PR titles merged since the previous release. Entries for 5.4.0 and older follow the [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) format. This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [5.8.0](https://github.com/grafana/sqlds/compare/v5.7.0...v5.8.0) (2026-12-08)
+
+
+### 🎉 Features
+
+* **pool:** bind connections to forwarded credentials and apply Grafana pool limits ([#336](https://github.com/grafana/sqlds/issues/336)) ([9fa18e9](https://github.com/grafana/sqlds/commit/9fa18e9657ab5b3ae10d68e699d5f4f7bedbcdcb))
+
+
+### 🏗️ Builds
+
+* drop the go-sql-driver/mysql requirement from the sqlds module ([#339](https://github.com/grafana/sqlds/issues/339)) ([a4f85f1](https://github.com/grafana/sqlds/commit/a4f85f153223c53d8de4c729ba2b8066e55ef93f))
+
 ## [5.7.0](https://github.com/grafana/sqlds/compare/v5.6.0...v5.7.0) (2026-12-01)
 
 
