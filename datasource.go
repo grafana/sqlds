@@ -98,6 +98,7 @@ type SQLDatasource struct {
 	queryArgSetter     QueryArgSetter
 	queryErrorMutator  QueryErrorMutator
 	checkHealthMutator CheckHealthMutator
+	catalogSearcher    CatalogSearcher
 	// rowCapacityHint mirrors DriverSettings.RowCapacityHint, resolved once
 	// at init and passed into every DBQuery so FrameFromRows can presize
 	// its Fields. Zero disables presizing.
@@ -171,6 +172,7 @@ func NewDatasource(c Driver) *SQLDatasource {
 	ds.queryArgSetter, _ = c.(QueryArgSetter)
 	ds.queryErrorMutator, _ = c.(QueryErrorMutator)
 	ds.checkHealthMutator, _ = c.(CheckHealthMutator)
+	ds.catalogSearcher, _ = c.(CatalogSearcher)
 	ds.Interpolator = defaultInterpolator(ds)
 	return ds
 }

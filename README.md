@@ -147,3 +147,40 @@ receives the resolved values for all three knobs. Move such settings to
 Negative `DriverSettings` values reach `database/sql` unchanged: no limit
 for `MaxOpenConns`, no idle connections kept for `MaxIdleConns`, and no
 age limit for `ConnMaxLifetime`.
+
+### Catalog search
+
+A driver that implements `CatalogSearcher` gets a `search_catalog` resource
+route. Clients search the table metadata of the data source's vendor catalog
+with `POST /api/datasources/uid/<uid>/resources/search_catalog`, and get the
+same response shape from every SQL data source:
+
+```go
+func (d *myDriver) SearchCatalog(ctx context.Context, req sqlds.CatalogSearchRequest) (*sqlds.CatalogSearchResponse, error) {
+    // Call the vendor catalog with the data source's identity, which under
+    // OAuth forwarding is the caller's token in req.Headers.
+}
+```
+
+`sqlds` validates the request before calling the driver: `query` must not be
+blank, `limit` defaults to 5 and can't exceed 20, and `kinds` accepts
+`schema`, `table` and `view`. It trims the results to the limit.
+
+- **Restrictions.** Apply the data source's own limits, such as allowed
+  datasets or a default database, before returning a result.
+- **Ranking.** Set `Ranking` to `semantic` or `keyword` when the vendor orders
+  results by relevance, and to `none` for unordered pattern matches.
+- **Columns.** Fetch columns for the first few table or view results at most,
+  and mark the rest `not_fetched`.
+- **Completeness.** Set `Incomplete` when a page limit, a timeout or a partial
+  scope may have dropped matches.
+- **Errors.** Return a `*CatalogSearchError` with a `Reason` to classify a
+  failure. `sqlds` answers it with a JSON body holding `error`, `reason` and,
+  when set, `service`, and with the reason's HTTP status. Any other error is
+  answered with status 500 and no reason.
+
+Data sources whose driver doesn't implement `CatalogSearcher` answer with status
+501 and the reason `not_supported`. A plugin that already defines a
+`search_catalog` route in `CustomRoutes` keeps it, until its driver implements
+`CatalogSearcher`. Defining both is an error. Plugins that route resource calls
+themselves can mount `CatalogSearchHandler`.

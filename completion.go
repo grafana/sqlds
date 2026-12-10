@@ -92,6 +92,18 @@ func (ds *SQLDatasource) registerRoutes(mux *http.ServeMux) error {
 		"/schemas": ds.getResources(schemas),
 		"/columns": ds.getResources(columns),
 	}
+	// Plugins that served catalog search themselves before sqlds did keep
+	// their own route until their driver implements CatalogSearcher.
+	customCatalogSearch := definesRoute(ds.CustomRoutes, CatalogSearchRoute)
+	switch {
+	case ds.catalogSearcher != nil && customCatalogSearch:
+		return fmt.Errorf("unable to redefine %s, use the CatalogSearcher interface instead", CatalogSearchRoute)
+	case ds.catalogSearcher != nil:
+		defaultRoutes[CatalogSearchRoute] = CatalogSearchHandler(ds.catalogSearcher)
+	case !customCatalogSearch:
+		defaultRoutes[CatalogSearchRoute] = catalogSearchUnsupported
+	}
+
 	for route, handler := range defaultRoutes {
 		mux.HandleFunc(route, handler)
 	}
