@@ -320,3 +320,22 @@ func TestCallResourceForwardsTheCallerIdentityToTheCatalogSearcher(t *testing.T)
 	require.Len(t, driver.calls, 1)
 	assert.Equal(t, "Bearer forwarded", driver.calls[0].Headers.Get("Authorization"))
 }
+
+// Grafana sends no body when the caller sends none, and the SDK then hands
+// the handler a request without one.
+func TestCallResourceRejectsACatalogSearchWithoutABody(t *testing.T) {
+	driver := &catalogSearchingDriver{}
+	ds := NewDatasource(driver)
+	_, err := ds.NewDatasource(t.Context(), backend.DataSourceInstanceSettings{UID: "catalog-search", JSONData: []byte("{}")})
+	require.NoError(t, err)
+	t.Cleanup(ds.Dispose)
+
+	sender := &capturingResourceSender{}
+	err = ds.CallResource(t.Context(), &backend.CallResourceRequest{Path: "search_catalog", Method: http.MethodPost}, sender)
+
+	require.NoError(t, err)
+	require.NotNil(t, sender.response)
+	assert.Equal(t, http.StatusBadRequest, sender.response.Status)
+	assert.Contains(t, string(sender.response.Body), `"reason":"invalid_request"`)
+	assert.Empty(t, driver.calls)
+}

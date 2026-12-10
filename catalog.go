@@ -212,6 +212,10 @@ func CatalogSearchHandler(searcher CatalogSearcher) http.HandlerFunc {
 		}
 
 		var request CatalogSearchRequest
+		if req.Body == nil {
+			writeCatalogSearchError(rw, invalidCatalogSearch("the request has no body"))
+			return
+		}
 		if err := json.NewDecoder(req.Body).Decode(&request); err != nil {
 			writeCatalogSearchError(rw, invalidCatalogSearch("read the request body: %v", err))
 			return
