@@ -147,3 +147,46 @@ receives the resolved values for all three knobs. Move such settings to
 Negative `DriverSettings` values reach `database/sql` unchanged: no limit
 for `MaxOpenConns`, no idle connections kept for `MaxIdleConns`, and no
 age limit for `ConnMaxLifetime`.
+
+### Catalog search
+
+The `catalog` package defines a shared catalog search contract. A plugin that
+implements `catalog.Searcher` and mounts `catalog.Handler` in its own resource
+routes lets clients search the table metadata of the data source's vendor
+catalog with `POST /api/datasources/uid/<uid>/resources/search_catalog`. Every
+data source that mounts it answers with the same response shape:
+
+```go
+func (d *myDriver) SearchCatalog(ctx context.Context, req catalog.SearchRequest) (*catalog.SearchResponse, error) {
+    // Call the vendor catalog with the data source's identity, which under
+    // OAuth forwarding is the caller's token in req.Headers.
+}
+
+ds := sqlds.NewDatasource(driver)
+ds.CustomRoutes = map[string]func(http.ResponseWriter, *http.Request){
+    catalog.Route: catalog.Handler(driver),
+}
+```
+
+`catalog.Handler` validates the request before calling the searcher: `query`
+must not be blank, `limit` defaults to 5 and can't exceed 20, and `kinds`
+accepts `schema`, `table` and `view`. It passes the request's context, which
+carries the plugin context, and trims the results to the limit.
+
+- **Restrictions.** Apply the data source's own limits, such as allowed
+  datasets or a default database, before returning a result.
+- **Ranking.** Set `Ranking` to `semantic` or `keyword` when the vendor orders
+  results by relevance, and to `none` for unordered pattern matches.
+- **Columns.** Fetch columns for the first few table or view results at most,
+  and mark the rest `not_fetched`.
+- **Completeness.** Set `Incomplete` when a page limit, a timeout or a partial
+  scope may have dropped matches. The handler also sets it when it drops
+  results beyond the limit.
+- **Errors.** Return a `*catalog.SearchError` with a `Reason` to classify a
+  failure. The handler answers it with a JSON body holding `error`, `reason`
+  and, when set, `service`. The status is the error's `StatusCode` when that
+  is from 400 to 599, and the reason's status otherwise. Any other error is
+  answered with status 500 and no reason.
+
+Data sources that don't mount the handler answer `search_catalog` with status
+404, as for any unknown resource.
