@@ -4,6 +4,25 @@ All notable changes to this project are documented in this file.
 
 For releases after 5.4.0, [release-please](https://github.com/googleapis/release-please) generates each entry from the Conventional Commits PR titles merged since the previous release. Entries for 5.4.0 and older follow the [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) format. This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [5.8.0](https://github.com/grafana/sqlds/compare/v5.7.0...v5.8.0) (2026-12-18)
+
+
+### 🎉 Features
+
+* add catalog search for SQL data sources ([#343](https://github.com/grafana/sqlds/issues/343)) ([157a693](https://github.com/grafana/sqlds/commit/157a693f3b703d677bbd8725a19c68e00178af49))
+* **pool:** bind connections to forwarded credentials and apply Grafana pool limits ([#336](https://github.com/grafana/sqlds/issues/336)) ([9fa18e9](https://github.com/grafana/sqlds/commit/9fa18e9657ab5b3ae10d68e699d5f4f7bedbcdcb))
+
+
+### 🐛 Bug Fixes
+
+* keep a pool the driver shares open when a concurrent miss loses ([#344](https://github.com/grafana/sqlds/issues/344)) ([0ce3e08](https://github.com/grafana/sqlds/commit/0ce3e08d6d1333ddde5f900bb0426aef9b2838ab))
+* **query:** keep the error source that the driver attached ([#340](https://github.com/grafana/sqlds/issues/340)) ([3d25f3a](https://github.com/grafana/sqlds/commit/3d25f3a2c24185ce6e011156ed7b78a45a0be31f))
+
+
+### 🏗️ Builds
+
+* drop the go-sql-driver/mysql requirement from the sqlds module ([#339](https://github.com/grafana/sqlds/issues/339)) ([a4f85f1](https://github.com/grafana/sqlds/commit/a4f85f153223c53d8de4c729ba2b8066e55ef93f))
+
 ## [5.7.0](https://github.com/grafana/sqlds/compare/v5.6.0...v5.7.0) (2026-12-01)
 
 
