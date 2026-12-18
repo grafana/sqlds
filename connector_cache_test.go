@@ -256,6 +256,112 @@ func TestConnector_ConcurrentReconnectsOnOneKeyKeepOnePool(t *testing.T) {
 	}
 }
 
+// sharedPoolDriver returns one pool for every keyed Connect, as drivers that
+// cache their own pools do, and holds callers until n have arrived.
+type sharedPoolDriver struct {
+	noopDriver
+	arrive *sync.WaitGroup
+	shared *sql.DB
+}
+
+func (d *sharedPoolDriver) Connect(_ context.Context, _ backend.DataSourceInstanceSettings, args json.RawMessage) (*sql.DB, error) {
+	if len(args) == 0 {
+		return newLiveTestDB(), nil
+	}
+	d.arrive.Done()
+	d.arrive.Wait()
+	return d.shared, nil
+}
+
+func TestConnector_ConcurrentMissesKeepAPoolTheDriverShares(t *testing.T) {
+	const n = 3
+	ctx := context.Background()
+	driver := &sharedPoolDriver{arrive: &sync.WaitGroup{}, shared: newLiveTestDB()}
+	driver.arrive.Add(n)
+	conn, err := NewConnector(ctx, driver, backend.DataSourceInstanceSettings{UID: "uid"}, true)
+	if err != nil {
+		t.Fatalf("NewConnector: %v", err)
+	}
+	t.Cleanup(conn.Dispose)
+	q := &Query{ConnectionArgs: json.RawMessage(`{"location":"US"}`)}
+
+	var wg sync.WaitGroup
+	for range n {
+		wg.Go(func() {
+			if _, _, err := conn.GetConnectionFromQuery(ctx, q); err != nil {
+				t.Errorf("GetConnectionFromQuery: %v", err)
+			}
+		})
+	}
+	wg.Wait()
+
+	if dbClosed(driver.shared) {
+		t.Fatal("a caller that lost the race closed the pool the cache holds")
+	}
+}
+
+func TestConnector_ConcurrentReconnectsKeepAPoolTheDriverShares(t *testing.T) {
+	const n = 3
+	ctx := context.Background()
+	driver := &recordingDriver{}
+	conn, err := NewConnector(ctx, driver, backend.DataSourceInstanceSettings{UID: "uid"}, true)
+	if err != nil {
+		t.Fatalf("NewConnector: %v", err)
+	}
+	t.Cleanup(conn.Dispose)
+	q := &Query{ConnectionArgs: json.RawMessage(`{"location":"US"}`)}
+	key, stale, err := conn.GetConnectionFromQuery(ctx, q)
+	if err != nil {
+		t.Fatalf("GetConnectionFromQuery: %v", err)
+	}
+	shared := &sharedPoolDriver{arrive: &sync.WaitGroup{}, shared: newLiveTestDB()}
+	shared.arrive.Add(n)
+	conn.driver = shared
+
+	var wg sync.WaitGroup
+	for range n {
+		wg.Go(func() {
+			if _, err := conn.Reconnect(ctx, stale, q, key); err != nil {
+				t.Errorf("Reconnect: %v", err)
+			}
+		})
+	}
+	wg.Wait()
+
+	if dbClosed(shared.shared) {
+		t.Fatal("a reconnect that lost the race closed the pool the cache holds")
+	}
+}
+
+func TestConnector_ReconnectKeepsThePoolWhenTheDriverReturnsItAgain(t *testing.T) {
+	ctx := context.Background()
+	driver := &sharedPoolDriver{arrive: &sync.WaitGroup{}, shared: newLiveTestDB()}
+	conn, err := NewConnector(ctx, driver, backend.DataSourceInstanceSettings{UID: "uid"}, true)
+	if err != nil {
+		t.Fatalf("NewConnector: %v", err)
+	}
+	t.Cleanup(conn.Dispose)
+	q := &Query{ConnectionArgs: json.RawMessage(`{"location":"US"}`)}
+	driver.arrive.Add(1)
+	key, first, err := conn.GetConnectionFromQuery(ctx, q)
+	if err != nil {
+		t.Fatalf("GetConnectionFromQuery: %v", err)
+	}
+
+	driver.arrive.Add(1)
+	db, err := conn.Reconnect(ctx, first, q, key)
+	if err != nil {
+		t.Fatalf("Reconnect: %v", err)
+	}
+
+	if db != driver.shared || dbClosed(db) {
+		t.Fatal("the reconnect must return the open pool the driver returned again")
+	}
+	if cached, ok := conn.getDBConnection(key); !ok || cached.db != db {
+		t.Fatal("the cache must hold the pool the reconnect returned")
+	}
+}
+
 // recordingDriver records every keyed pool it opens.
 type recordingDriver struct {
 	noopDriver

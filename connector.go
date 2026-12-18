@@ -188,11 +188,12 @@ func (c *Connector) Reconnect(ctx context.Context, dbConn CachedConnection, q *Q
 
 	next := CachedConnection{db, dbConn.settings}
 	if cached, ok := c.replaceIfCurrent(ctx, cacheKey, dbConn.db, next); !ok {
-		_ = next.Close()
+		closeUnlessCached(next, cached)
 		return cached.db, nil
 	}
 
-	if dbConn.db != nil {
+	// A driver that caches its own pools can return the pool it was given.
+	if dbConn.db != nil && dbConn.db != db {
 		if err = dbConn.db.Close(); err != nil {
 			backend.Logger.Warn(fmt.Sprintf("closing existing connection failed: %s", err.Error()))
 		}
@@ -267,11 +268,20 @@ func (c *Connector) storeIfAbsent(ctx context.Context, key string, dbConn Cached
 		return dbConn
 	}
 	if cached, ok := c.connCache().Load(key); ok {
-		_ = dbConn.Close()
+		closeUnlessCached(dbConn, cached)
 		return cached
 	}
 	c.connCache().Store(key, dbConn)
 	return dbConn
+}
+
+// closeUnlessCached closes a connection that lost a race to the cache. A
+// driver that caches its own pools can return the pool the cache already
+// holds, and closing that would break every query using it.
+func closeUnlessCached(lost, cached CachedConnection) {
+	if lost.db != cached.db {
+		_ = lost.Close()
+	}
 }
 
 // replaceIfCurrent caches next while key still holds old. If a concurrent Reconnect replaced old first, it
