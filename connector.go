@@ -192,7 +192,8 @@ func (c *Connector) Reconnect(ctx context.Context, dbConn CachedConnection, q *Q
 		return cached.db, nil
 	}
 
-	if dbConn.db != nil {
+	// A driver that caches its own pools can return the pool it was given.
+	if dbConn.db != nil && dbConn.db != db {
 		if err = dbConn.db.Close(); err != nil {
 			backend.Logger.Warn(fmt.Sprintf("closing existing connection failed: %s", err.Error()))
 		}

@@ -333,6 +333,35 @@ func TestConnector_ConcurrentReconnectsKeepAPoolTheDriverShares(t *testing.T) {
 	}
 }
 
+func TestConnector_ReconnectKeepsThePoolWhenTheDriverReturnsItAgain(t *testing.T) {
+	ctx := context.Background()
+	driver := &sharedPoolDriver{arrive: &sync.WaitGroup{}, shared: newLiveTestDB()}
+	conn, err := NewConnector(ctx, driver, backend.DataSourceInstanceSettings{UID: "uid"}, true)
+	if err != nil {
+		t.Fatalf("NewConnector: %v", err)
+	}
+	t.Cleanup(conn.Dispose)
+	q := &Query{ConnectionArgs: json.RawMessage(`{"location":"US"}`)}
+	driver.arrive.Add(1)
+	key, first, err := conn.GetConnectionFromQuery(ctx, q)
+	if err != nil {
+		t.Fatalf("GetConnectionFromQuery: %v", err)
+	}
+
+	driver.arrive.Add(1)
+	db, err := conn.Reconnect(ctx, first, q, key)
+	if err != nil {
+		t.Fatalf("Reconnect: %v", err)
+	}
+
+	if db != driver.shared || dbClosed(db) {
+		t.Fatal("the reconnect must return the open pool the driver returned again")
+	}
+	if cached, ok := conn.getDBConnection(key); !ok || cached.db != db {
+		t.Fatal("the cache must hold the pool the reconnect returned")
+	}
+}
+
 // recordingDriver records every keyed pool it opens.
 type recordingDriver struct {
 	noopDriver
