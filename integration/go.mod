@@ -1,6 +1,6 @@
 module github.com/grafana/sqlds/v5/integration
 
-go 1.27.4
+go 1.27.5
 
 replace github.com/grafana/sqlds/v5 => ../
 
