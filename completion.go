@@ -19,7 +19,7 @@ const (
 var (
 	// ErrorNotImplemented is returned if the function is not implemented by the provided Driver (the Completable pointer is nil)
 	ErrorNotImplemented = errors.New("not implemented")
-	// ErrorWrongOptions when trying to parse Options with a invalid JSON
+	// ErrorWrongOptions when trying to parse Options with an invalid JSON
 	ErrorWrongOptions = errors.New("error reading query options")
 )
 

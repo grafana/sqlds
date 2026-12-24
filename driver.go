@@ -96,7 +96,7 @@ type CheckHealthMutator interface {
 }
 
 // QueryMutator is an additional interface that could be implemented by driver.
-// This adds ability to the driver it can mutate query before run.
+// This adds ability to the driver, so it can mutate a query before it's run.
 type QueryMutator interface {
 	MutateQuery(ctx context.Context, req backend.DataQuery) (context.Context, backend.DataQuery)
 }
@@ -108,7 +108,7 @@ type QueryArgSetter interface {
 }
 
 // ResponseMutator is an additional interface that could be implemented by driver.
-// This adds ability to the driver, so it can mutate a response from the driver before its returned to the client.
+// This adds ability to the driver, so it can mutate a response from the driver before it's returned to the client.
 type ResponseMutator interface {
 	MutateResponse(ctx context.Context, res data.Frames) (data.Frames, error)
 }
