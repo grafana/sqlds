@@ -85,12 +85,12 @@ func (h *SQLCSVMock) Connect(_ context.Context, _ backend.DataSourceInstanceSett
 	return db, nil
 }
 
-// Converters defines list of string convertors
+// Converters defines list of string converters
 func (h *SQLCSVMock) Converters() []sqlutil.Converter {
 	return []sqlutil.Converter{}
 }
 
-// Macros returns list of macro functions convert the macros of raw query
+// Macros returns list of macro functions to convert the macros of raw query
 func (h *SQLCSVMock) Macros() sqlds.Macros {
 	return sqlds.Macros{}
 }

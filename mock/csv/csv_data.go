@@ -17,19 +17,19 @@ var mockTables = map[string]string{
 // MockDataFolder is the default folder that will contain data files
 const MockDataFolder = "/mock-data"
 
-// Create will create a "table" (csv file) in the data folder that can be queried with SQL
+// CreateMockTable will create a "table" (csv file) in the data folder that can be queried with SQL
 func CreateMockTable(table string, folder string) error {
 	return CreateMockData(table, folder, mockTables[table])
 }
 
-// CreateData will create a "table" (csv file) in the data folder that can be queried with SQL
+// CreateMockData will create a "table" (csv file) in the data folder that can be queried with SQL
 func CreateMockData(table string, folder string, csvData string) error {
 	if folder == "" {
 		folder = MockDataFolder
 	}
 	ex, err := os.Executable()
 	if err != nil {
-		backend.Logger.Error("failed getting to Hana Mock path: " + err.Error())
+		backend.Logger.Error("failed getting mock path: " + err.Error())
 		return err
 	}
 	exPath := filepath.Dir(ex)

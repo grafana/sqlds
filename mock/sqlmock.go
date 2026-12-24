@@ -19,17 +19,17 @@ func (c *sqlmock) Prepare(query string) (driver.Stmt, error) {
 	return &statement{c, query}, nil
 }
 
-// Prepare meets http://golang.org/pkg/database/sql/driver/#Conn interface
+// Commit meets http://golang.org/pkg/database/sql/driver/#Tx interface
 func (c *sqlmock) Commit() error {
 	return nil
 }
 
-// Prepare meets http://golang.org/pkg/database/sql/driver/#Conn interface
+// Rollback meets http://golang.org/pkg/database/sql/driver/#Tx interface
 func (c *sqlmock) Rollback() error {
 	return nil
 }
 
-// Prepare meets http://golang.org/pkg/database/sql/driver/#Conn interface
+// Close meets http://golang.org/pkg/database/sql/driver/#Conn interface
 func (c *sqlmock) Close() error {
 	return nil
 }
